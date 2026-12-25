@@ -191,7 +191,10 @@ body{background:#0c0a08;overflow:hidden;font-family:"Zen Maru Gothic","Hiragino 
 #stage[data-skin=okinawa] .lock,#stage[data-skin=okinawa] .help,#stage.photo .lock,#stage.photo .help{color:#04393b;opacity:.9;text-shadow:0 1px 2px rgba(255,255,255,.85)}
 #stage[data-skin=okinawa] .lock,#stage.photo .lock{background:rgba(255,255,255,.7)}
 #bgv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none;filter:saturate(1.3) contrast(1.06);pointer-events:none}
-#stage[data-skin=beachv] #bgv{display:block}
+#stage[data-skin=beachv] #bgv[src]{display:block}
+#stage.photo[data-skin=beachv]{background:#9fdcd0 url(wave.jpg) center/cover no-repeat}
+#mv{position:absolute;right:12px;top:10px;z-index:5}
+#stage:not([data-skin=beachv]) #mv{display:none}
 #stage[data-skin=beachv] .base .top,#stage[data-skin=beachv] .sh{display:none}
 #stage[data-skin=beachv] .base .front{background:none;box-shadow:none;color:#fff;text-shadow:0 1px 5px rgba(0,50,50,.85),0 0 2px rgba(0,50,50,.6);font-size:calc(var(--h)*.12)}
 #stage[data-skin=beachv]{--bh:#ffe0d6}
@@ -252,6 +255,7 @@ button:hover,button:focus-visible{opacity:1;outline:2px solid rgba(255,220,160,.
     </div>
   </div>
   <canvas id="aqF" class="aq front"></canvas>
+  <button id="mv" hidden>動画を保存（約0.6MB）</button>
   <div class="ui">
     <span class="lock" id="lock"></span>
     <button id="today" hidden>今日</button>
@@ -496,7 +500,7 @@ document.getElementById('fs').addEventListener('click',async()=>{
 
 
 // ---- スキン切替（全ブロックが左から1回転して着せ替わる） ----
-const SKINS=[['wood','ブナの白木'],['black','真っ黒'],['white','真っ白'],['walnut','ウォルナット'],['stone','石'],['toy','積み木'],['aqua','水族館'],['okinawa','沖縄の海']];
+const SKINS=[['wood','ブナの白木'],['black','真っ黒'],['white','真っ白'],['walnut','ウォルナット'],['stone','石'],['toy','積み木'],['aqua','水族館'],['okinawa','沖縄の海'],['beachv','波打ち際の動画（映像：Mixkit）']];
 document.querySelectorAll('.slot').forEach((s,i)=>s.classList.add('c'+i));
 let skinI=0;try{skinI=Math.max(0,SKINS.findIndex(x=>x[0]===localStorage.getItem('bc-skin')))}catch(e){}
 const toast=document.getElementById('toast');let toastT;
@@ -505,11 +509,7 @@ function applySkin(spin){
   stage.dataset.skin=id;stage.classList.toggle('sea',id==='aqua'||id==='okinawa');stage.classList.toggle('photo',id.startsWith('beach'));
   {const v=document.getElementById('bgv');
     if(id==='beachv'){v.muted=true;
-      // 動画は最初に1回だけ丸ごと受け取り、あとは端末内のコピーを繰り返し再生する（ループのたびに通信しない）
-      if(!v.dataset.got){v.dataset.got='1';
-        (OFFLINE?Promise.resolve(WAVE):fetch(WAVE).then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>URL.createObjectURL(b))).then(u=>{v.src=u;
-          if(stage.dataset.skin==='beachv'){const pr=v.play();if(pr)pr.catch(()=>{})}}).catch(()=>{delete v.dataset.got})}
-      else if(v.getAttribute('src')){const pr=v.play();if(pr)pr.catch(()=>{})}}
+      if(v.getAttribute('src')){const pr=v.play();if(pr)pr.catch(()=>{})}else mvLoad(false)}
     else v.pause()}try{localStorage.setItem('bc-skin',id)}catch(e){}
   if(typeof aqStart==='function')aqStart();
   if(spin)layout();
@@ -542,6 +542,24 @@ function spinAll(){
 document.getElementById('skin').addEventListener('click',()=>{skinI=(skinI+1)%SKINS.length;applySkin(true)});
 
 setTimeout(()=>document.getElementById('help').classList.add('gone'),10000);
+// ---- 波の動画：ボタンを押したときだけ1回受け取り、端末に保存して以後は通信しない ----
+async function mvLoad(get){
+  const v=document.getElementById('bgv'),b=document.getElementById('mv');
+  try{
+    const c=await caches.open('bc-media-1');let r=await c.match('wave.mp4');
+    if(!r){
+      if(!get){b.hidden=false;return}
+      b.textContent='保存中…';b.disabled=true;
+      const n=await fetch('wave.mp4');if(n.status!==200)throw 0;
+      const d=await n.blob();await c.put('wave.mp4',new Response(d,{headers:{'Content-Type':'video/mp4'}}));r=await c.match('wave.mp4');
+    }
+    b.hidden=true;
+    if(!v.getAttribute('src'))v.src=URL.createObjectURL(await r.blob());
+    if(stage.dataset.skin==='beachv'){const pr=v.play();if(pr)pr.catch(()=>{})}
+  }catch(e){b.hidden=false;b.disabled=false;b.textContent=get?'保存できません。もう一度':'動画を保存（約0.6MB）'}
+}
+document.getElementById('mv').addEventListener('click',()=>mvLoad(true));
+
 // ---- 端末に保存して、次回から通信なしで開く ----
 {const say=(t,ms)=>{document.getElementById('help').style.display='none';toast.textContent=t;toast.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>toast.classList.remove('on'),ms)};
 if('serviceWorker' in navigator){
